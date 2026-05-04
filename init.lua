@@ -1,5 +1,4 @@
---[[
-
+--[[ii
 =====================================================================
 ==================== READ THIS BEFORE CONTINUING ====================
 =====================================================================
@@ -91,7 +90,7 @@ vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
 -- Set to true if you have a Nerd Font installed and selected in the terminal
-vim.g.have_nerd_font = false
+vim.g.have_nerd_font = true
 
 -- [[ Setting options ]]
 -- See `:help vim.o`
@@ -184,7 +183,11 @@ vim.diagnostic.config {
   virtual_lines = false, -- Text shows up underneath the line, with virtual lines
 
   -- Auto open the float, so you can easily read the errors when jumping with `[d` and `]d`
-  jump = { float = true },
+  -- jump = { float = true },
+  -- updating to newer version
+  jump = {
+    on_jump = function() vim.diagnostic.open_float() end,
+  },
 }
 
 vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
@@ -197,11 +200,38 @@ vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagn
 -- or just use <C-\><C-n> to exit terminal mode
 vim.keymap.set('t', '<Esc><Esc>', '<C-\\><C-n>', { desc = 'Exit terminal mode' })
 
+-- Disable moving with hjkl
+vim.g.hjkl_disabled = false
+
+vim.keymap.set('n', '<leader>tm', function()
+  if vim.g.hjkl_disabled then
+    -- If disabled, enable them by deleting our custom mappings
+    -- pcall is used so it doesn't throw an error if the mapping is already gone
+    pcall(vim.keymap.del, { 'n', 'v' }, 'h')
+    pcall(vim.keymap.del, { 'n', 'v' }, 'j')
+    pcall(vim.keymap.del, { 'n', 'v' }, 'k')
+    pcall(vim.keymap.del, { 'n', 'v' }, 'l')
+
+    vim.g.hjkl_disabled = false
+    print 'hjkl movement ENABLED'
+  else
+    -- If enabled, disable them by mapping them to <Nop> (No Operation)
+    local opts = { desc = 'Movement disabled' }
+    vim.keymap.set({ 'n', 'v' }, 'h', '<Nop>', opts)
+    vim.keymap.set({ 'n', 'v' }, 'j', '<Nop>', opts)
+    vim.keymap.set({ 'n', 'v' }, 'k', '<Nop>', opts)
+    vim.keymap.set({ 'n', 'v' }, 'l', '<Nop>', opts)
+
+    vim.g.hjkl_disabled = true
+    print 'hjkl movement DISABLED'
+  end
+end, { desc = '[T]oggle [M]ovement (hjkl)' })
+
 -- TIP: Disable arrow keys in normal mode
--- vim.keymap.set('n', '<left>', '<cmd>echo "Use h to move!!"<CR>')
--- vim.keymap.set('n', '<right>', '<cmd>echo "Use l to move!!"<CR>')
--- vim.keymap.set('n', '<up>', '<cmd>echo "Use k to move!!"<CR>')
--- vim.keymap.set('n', '<down>', '<cmd>echo "Use j to move!!"<CR>')
+vim.keymap.set('n', '<left>', '<cmd>echo "Use h to move!!"<CR>')
+vim.keymap.set('n', '<right>', '<cmd>echo "Use l to move!!"<CR>')
+vim.keymap.set('n', '<up>', '<cmd>echo "Use k to move!!"<CR>')
+vim.keymap.set('n', '<down>', '<cmd>echo "Use j to move!!"<CR>')
 
 -- Keybinds to make split navigation easier.
 --  Use CTRL+<hjkl> to switch between windows
@@ -600,9 +630,29 @@ require('lazy').setup({
       --  See `:help lsp-config` for information about keys and how to configure
       ---@type table<string, vim.lsp.Config>
       local servers = {
+        -- python
+        pyright = {
+          settings = {
+            pyright = {
+              -- Disable organize imports in Pyright so Ruff can handle it
+              disableOrganizeImports = true,
+            },
+            python = {
+              analysis = {
+                -- Optional: Set to "strict" if you want aggressive type checking
+                typeCheckingMode = 'basic',
+                diagnosticSeverityOverrides = {
+                  reportOperatorIssue = 'none',
+                },
+                -- Disable Pyright highlighting things like unp.log(), explicitely set in this file
+                -- stubPath = vim.fn.expand('~/.config/nvim/lua/custom/pyright_custom_stubs'),
+              },
+            },
+          },
+        },
+
         -- clangd = {},
         -- gopls = {},
-        -- pyright = {},
         -- rust_analyzer = {},
         --
         -- Some languages (like typescript) have entire language plugins that can be useful:
@@ -610,6 +660,15 @@ require('lazy').setup({
         --
         -- But for many setups, the LSP (`ts_ls`) will work just fine
         -- ts_ls = {},
+        --
+        --
+        -- Ruff: Handles linting, formatting, and import organization
+        ruff = {
+          -- Disable Ruff's hover provider to prevent duplicate hover popups with Pyright
+          on_attach = function(client, bufnr) client.server_capabilities.hoverProvider = false end,
+        },
+
+        texlab = {},
 
         stylua = {}, -- Used to format Lua code
 
@@ -704,10 +763,13 @@ require('lazy').setup({
       formatters_by_ft = {
         -- rust = { 'rustfmt' },
         -- Conform can also run multiple formatters sequentially
-        -- python = { "isort", "black" },
-        --
         -- You can use 'stop_after_first' to run the first available formatter from the list
         -- javascript = { "prettierd", "prettier", stop_after_first = true },
+        lua = { 'stylua' },
+        python = { 'ruff_format' },
+        tex = { 'latexindent' },
+        yaml = { 'yamlfmt' },
+        xml = { 'xmlformatter' },
       },
     },
   },
@@ -715,8 +777,12 @@ require('lazy').setup({
   { -- Autocompletion
     'saghen/blink.cmp',
     event = 'VimEnter',
-    version = '1.*',
+
+    build = function() require('blink.cmp').build():wait(60000) end,
+
     dependencies = {
+      'saghen/blink.lib',
+
       -- Snippet Engine
       {
         'L3MON4D3/LuaSnip',
@@ -739,7 +805,13 @@ require('lazy').setup({
           --   end,
           -- },
         },
-        opts = {},
+        -- opts = {},
+
+        config = function(_, opts)
+          require('luasnip').setup(opts)
+          -- LOAD MY CUSTOM SNIPPETS HERE
+          require 'custom.snippets'
+        end,
       },
     },
     ---@module 'blink.cmp'
@@ -786,7 +858,25 @@ require('lazy').setup({
       },
 
       sources = {
-        default = { 'lsp', 'path', 'snippets' },
+        default = { 'lsp', 'path', 'snippets', 'buffer' },
+
+        -- special cmp for latex
+        per_filetype = {
+          tex = { 'lsp', 'snippets', 'omni', 'path', 'buffer' },
+        },
+
+        providers = {
+          omni = {
+            name = 'VimTeX',
+            module = 'blink.cmp.sources.complete_func',
+          },
+
+          -- boosted snippets coz they good
+          snippets = {
+            -- score_offset = 10,
+          },
+
+        },
       },
 
       snippets = { preset = 'luasnip' },
@@ -798,33 +888,11 @@ require('lazy').setup({
       -- the rust implementation via `'prefer_rust_with_warning'`
       --
       -- See :h blink-cmp-config-fuzzy for more information
-      fuzzy = { implementation = 'lua' },
+      fuzzy = { implementation = 'rust' },
 
       -- Shows a signature help window while you type arguments for a function
       signature = { enabled = true },
     },
-  },
-
-  { -- You can easily change to a different colorscheme.
-    -- Change the name of the colorscheme plugin below, and then
-    -- change the command in the config to whatever the name of that colorscheme is.
-    --
-    -- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
-    'folke/tokyonight.nvim',
-    priority = 1000, -- Make sure to load this before all the other start plugins.
-    config = function()
-      ---@diagnostic disable-next-line: missing-fields
-      require('tokyonight').setup {
-        styles = {
-          comments = { italic = false }, -- Disable italics in comments
-        },
-      }
-
-      -- Load the colorscheme here.
-      -- Like many other themes, this one has different styles, and you could load
-      -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
-      vim.cmd.colorscheme 'tokyonight-night'
-    end,
   },
 
   -- Highlight todo, notes, etc in comments
@@ -886,10 +954,10 @@ require('lazy').setup({
     lazy = false,
     build = ':TSUpdate',
     branch = 'main',
-    -- [[ Configure Treesitter ]] See `:help nvim-treesitter-intro`
+    -- [[ Configure Treesitter ]] See `:help nvim-treesitter-intro`i
     config = function()
       -- ensure basic parser are installed
-      local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' }
+      local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'python', 'yaml' }
       require('nvim-treesitter').install(parsers)
 
       ---@param buf integer
@@ -902,7 +970,7 @@ require('lazy').setup({
 
         -- enables treesitter based folds
         -- for more info on folds see `:help folds`
-        -- vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+        -- vim.wo.foldexpr = 'v:lua.python_region_fold()'
         -- vim.wo.foldmethod = 'expr'
 
         -- check if treesitter indentation is available for this language, and if so enable it
@@ -917,6 +985,9 @@ require('lazy').setup({
       vim.api.nvim_create_autocmd('FileType', {
         callback = function(args)
           local buf, filetype = args.buf, args.match
+
+          -- VimTex - disable treesitter for tex files
+          if filetype == 'tex' or filetype == 'plaintex' then return end
 
           local language = vim.treesitter.language.get_lang(filetype)
           if not language then return end
@@ -950,7 +1021,7 @@ require('lazy').setup({
   -- require 'kickstart.plugins.debug',
   -- require 'kickstart.plugins.indent_line',
   -- require 'kickstart.plugins.lint',
-  -- require 'kickstart.plugins.autopairs',
+  require 'kickstart.plugins.autopairs',
   -- require 'kickstart.plugins.neo-tree',
   -- require 'kickstart.plugins.gitsigns', -- adds gitsigns recommended keymaps
 
@@ -958,7 +1029,8 @@ require('lazy').setup({
   --    This is the easiest way to modularize your config.
   --
   --  Uncomment the following line and add your plugins to `lua/custom/plugins/*.lua` to get going.
-  -- { import = 'custom.plugins' },
+  { import = 'custom.plugins' },
+
   --
   -- For additional information with loading, sourcing and examples see `:help lazy.nvim-🔌-plugin-spec`
   -- Or use telescope!
@@ -969,22 +1041,68 @@ require('lazy').setup({
     -- If you are using a Nerd Font: set icons to an empty table which will use the
     -- default lazy.nvim defined Nerd Font icons, otherwise define a unicode icons table
     icons = vim.g.have_nerd_font and {} or {
-      cmd = '⌘',
-      config = '🛠',
-      event = '📅',
-      ft = '📂',
-      init = '⚙',
-      keys = '🗝',
-      plugin = '🔌',
-      runtime = '💻',
-      require = '🌙',
-      source = '📄',
-      start = '🚀',
-      task = '📌',
-      lazy = '💤 ',
+      -- cmd = '⌘',
+      -- config = '🛠',
+      -- event = '📅',
+      -- ft = '📂',
+      -- init = '⚙',
+      -- keys = '🗝',
+      -- plugin = '🔌',
+      -- runtime = '💻',
+      -- require = '🌙',
+      -- source = '📄',
+      -- start = '🚀',
+      -- task = '📌',
+      -- lazy = '💤 ',
     },
   },
 })
+
+-- Load custom standalone modules
+require('custom.spellcheck').setup()
+require('custom.python').setup()
+
+-- -- Color theme picker
+-- vim.keymap.set('n', '<leader>st', function()
+--   -- Save your current background preference
+--   local default_bg = vim.o.background
+--
+--   -- 1. Create a temporary autocmd that resets the background before a theme previews
+--   local au_id = vim.api.nvim_create_autocmd('ColorSchemePre', {
+--     callback = function() vim.o.background = 'dark' end,
+--   })
+--
+--   -- 2. Open Telescope with your existing configuration
+--   require('telescope.builtin').colorscheme {
+--     enable_preview = true,
+--     ignore_builtins = true, -- This hides peachpuff, desert, elflord, etc.
+--     default_text = '!light ',
+--   }
+--
+--   -- 3. Clean up the autocmd and firmly restore the background when you close Telescope
+--   vim.api.nvim_create_autocmd('WinLeave', {
+--     once = true,
+--     callback = function()
+--       pcall(vim.api.nvim_del_autocmd, au_id)
+--       vim.o.background = default_bg
+--     end,
+--   })
+-- end, { desc = '[S]earch [T]heme' })
+--
+--
+-- ---------------------------------------------
+-- ---------------  WRAPING  -------------------
+-- ---------------------------------------------
+-- Wrap not at words
+vim.opt.wrap = true
+vim.opt.linebreak = true -- Wrap lines at 'breakat' characters (like spaces) instead of mid-word
+vim.opt.breakindent = true
+-- Move visually through wrapped lines, but keep logical jumps for counts
+vim.keymap.set({ 'n', 'v' }, 'j', "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true, desc = 'Move down' })
+vim.keymap.set({ 'n', 'v' }, 'k', "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true, desc = 'Move up' })
+
+-- Make jumping with ) or } not open folds
+vim.opt.foldopen:remove 'block'
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
