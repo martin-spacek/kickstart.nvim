@@ -668,7 +668,29 @@ require('lazy').setup({
           on_attach = function(client, bufnr) client.server_capabilities.hoverProvider = false end,
         },
 
-        texlab = {},
+        texlab = {
+          settings = {
+            texlab = {
+              build = {
+                executable = 'tectonic',
+                args = {
+                  '-X',
+                  'compile',
+                  '%f',
+                  '--synctex',
+                  '--keep-logs',
+                  '--keep-intermediates',
+                }, --
+                forwardSearchAfter = true, -- Automatically open Zathura after compiling
+                onSave = true, -- Set to true if you want it to compile on save instead of using the keymap
+              },
+              forwardSearch = {
+                executable = 'zathura',
+                args = { '--synctex-forward', '%l:1:%f', '%p' },
+              },
+            },
+          },
+        },
 
         stylua = {}, -- Used to format Lua code
 
@@ -860,22 +882,8 @@ require('lazy').setup({
       sources = {
         default = { 'lsp', 'path', 'snippets', 'buffer' },
 
-        -- special cmp for latex
-        per_filetype = {
-          tex = { 'lsp', 'snippets', 'omni', 'path', 'buffer' },
-        },
-
         providers = {
-          omni = {
-            name = 'VimTeX',
-            module = 'blink.cmp.sources.complete_func',
-          },
-
-          -- boosted snippets coz they good
-          snippets = {
-            -- score_offset = 10,
-          },
-
+          snippets = {},
         },
       },
 
@@ -895,16 +903,16 @@ require('lazy').setup({
     },
   },
 
-  -- Highlight todo, notes, etc in comments
-  {
-    'folke/todo-comments.nvim',
-    event = 'VimEnter',
-    dependencies = { 'nvim-lua/plenary.nvim' },
-    ---@module 'todo-comments'
-    ---@type TodoOptions
-    ---@diagnostic disable-next-line: missing-fields
-    opts = { signs = false },
-  },
+  -- -- Highlight todo, notes, etc in comments
+  -- {
+  --   'folke/todo-comments.nvim',
+  --   event = 'VimEnter',
+  --   dependencies = { 'nvim-lua/plenary.nvim' },
+  --   ---@module 'todo-comments'
+  --   ---@type TodoOptions
+  --   ---@diagnostic disable-next-line: missing-fields
+  --   opts = { signs = false },
+  -- },
 
   { -- Collection of various small independent plugins/modules
     'nvim-mini/mini.nvim',
@@ -957,7 +965,7 @@ require('lazy').setup({
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter-intro`i
     config = function()
       -- ensure basic parser are installed
-      local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'python', 'yaml' }
+      local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'python', 'yaml', 'latex' }
       require('nvim-treesitter').install(parsers)
 
       ---@param buf integer
@@ -1061,6 +1069,7 @@ require('lazy').setup({
 -- Load custom standalone modules
 require('custom.spellcheck').setup()
 require('custom.python').setup()
+require('custom.latex').setup()
 
 -- -- Color theme picker
 -- vim.keymap.set('n', '<leader>st', function()

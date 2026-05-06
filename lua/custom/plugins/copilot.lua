@@ -4,12 +4,12 @@ return {
   init = function()
     -- Explicitly tell Copilot where Node.js is located.
     vim.g.copilot_node_command = '/usr/bin/node'
+
+    -- vim.env.NODE_OPTIONS = '--dns-result-order=ipv4first'
   end,
   config = function()
     -- Disable the default <Tab> mapping so it doesn't conflict with blink.cmp
     vim.g.copilot_no_tab_map = true
-
-    vim.keymap.set('i', '<C-s>', '<Plug>(copilot-suggest)', { desc = 'Force Copilot suggestion' })
 
     -- Map <Ctrl-J> to accept the full Copilot suggestion
     vim.keymap.set('i', '<C-j>', 'copilot#Accept("\\<CR>")', {
